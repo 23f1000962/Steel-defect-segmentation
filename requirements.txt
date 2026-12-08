@@ -1,0 +1,7 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0
+segmentation-models-pytorch==0.5.0
+numpy
+pandas
+pillow
+streamlit>=1.50
