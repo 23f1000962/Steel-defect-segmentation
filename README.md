@@ -5,8 +5,11 @@ Pick an example or upload a photo of a steel sheet, and the model marks the pixe
 
 **Live app:** _link added after deployment_
 
+**Data:** 11,393 grayscale training images of steel sheets (128 × 800), 4 defect types. One image can contain
+several defect types; their masks never overlap.
+
 **Model:** U-Net with an ImageNet-pretrained EfficientNet-B3 encoder (13.2 M weights), trained in PyTorch
-on 128 × 800 grayscale images. Validation score 0.766 on the competition metric, Kaggle public score 0.666.
+with BCE + Dice loss, an auxiliary image-level label head, flip augmentation and a cosine learning-rate schedule.
 
 **Prediction:** average of the image and its two flips, then a per-class threshold and minimum area
 tuned on validation.

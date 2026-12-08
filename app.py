@@ -49,17 +49,55 @@ def legend():
 
 # ---------- sidebar ----------
 with st.sidebar:
-    st.header("About the model")
+    st.header("The competition")
     st.markdown(
-        "U-Net with an ImageNet-pretrained **EfficientNet-B3** encoder (13.2 M weights), "
-        "trained on 128 × 800 grayscale steel images.\n\n"
-        "- Validation score **0.766** (competition metric)\n"
-        "- Kaggle public score **0.666**\n"
-        "- Prediction = average of the image and its 2 flips\n"
-        "- Per-class threshold and minimum area, tuned on validation"
+        "**Task:** find and outline surface defects on photos of steel sheets, pixel by pixel "
+        "(semantic segmentation).\n\n"
+        "- **Images:** grayscale, 128 × 800 pixels\n"
+        "- **Data:** 11,393 training images, 3,000 test images\n"
+        "- **4 defect types:** `defect_a` … `defect_d`\n"
+        "- One image can have several defect types, but their masks never overlap\n"
+        "- 48% of images are clean; `defect_b` is the rarest (313 images)\n"
+        "- Answers are submitted as run-length encoded (RLE) masks"
     )
-    st.dataframe(pd.DataFrame({"class": m.CLASSES, "threshold": m.THRESHOLDS, "min area (px)": m.MIN_AREAS}),
-                 hide_index=True, width="stretch")
+    with st.expander("How submissions are scored"):
+        st.markdown(
+            "Each (image, defect type) pair is scored:\n\n"
+            "- **0.7 ×** Dice overlap, on pairs that have the defect\n"
+            "- **0.2 ×** (1 − false-alarm area), on pairs without it\n"
+            "- **0.1 ×** share of empty pairs predicted empty\n\n"
+            "84% of pairs are empty, so a model that predicts nothing scores only 0.30."
+        )
+
+    st.header("The model")
+    st.markdown(
+        "**U-Net** with an **EfficientNet-B3** encoder pretrained on ImageNet (13.2 M weights), "
+        "built with `segmentation_models_pytorch`.\n\n"
+        "- **Encoder** shrinks the image to learn *what* is there\n"
+        "- **Decoder** grows it back to say *where*\n"
+        "- **Skip connections** carry fine detail from encoder to decoder\n"
+        "- **Output:** 4 masks, one per defect type, each with its own sigmoid (yes/no per pixel)\n"
+        "- **Label head:** 4 extra \"is this defect in the image?\" outputs, used during training"
+    )
+    with st.expander("How it was trained"):
+        st.markdown(
+            "- **Loss:** BCE + Dice (per image, only where a defect exists) + 0.5 × label BCE\n"
+            "- **Optimizer:** Adam, learning rate 0.001, cosine schedule, 40 epochs\n"
+            "- **Batch** 16, mixed precision, early stopping (patience 10)\n"
+            "- **Augmentation:** random horizontal and vertical flips\n"
+            "- **Split:** 80% train / 20% validation, stratified by defect combination\n"
+            "- **Hardware:** Kaggle NVIDIA T4 GPU, PyTorch 2.8"
+        )
+    with st.expander("How a prediction is made"):
+        st.markdown(
+            "1. Convert to grayscale and resize to 128 × 800\n"
+            "2. Predict the image and its 2 flips, then average (test-time augmentation)\n"
+            "3. Keep pixels above the class threshold\n"
+            "4. Drop a class's mask if it is smaller than the minimum area\n\n"
+            "Threshold and minimum area were tuned per class on the validation set:"
+        )
+        st.dataframe(pd.DataFrame({"class": m.CLASSES, "threshold": m.THRESHOLDS, "min area (px)": m.MIN_AREAS}),
+                     hide_index=True, width="stretch")
     st.caption("Runs on CPU. One image takes about 1–3 seconds.")
 
 # ---------- main ----------
