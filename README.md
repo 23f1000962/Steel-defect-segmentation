@@ -3,7 +3,7 @@
 Pick an example or upload a photo of a steel sheet, and the model marks the pixels of each of 4 defect types
 (`defect_a` … `defect_d`).
 
-**Live app:** _link added after deployment_
+**Live app:** <https://steel-defect-segmentation-dl-project-t3.streamlit.app/>
 
 **Data:** 11,393 grayscale training images of steel sheets (128 × 800), 4 defect types. One image can contain
 several defect types; their masks never overlap.
