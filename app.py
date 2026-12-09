@@ -49,7 +49,7 @@ def legend():
 
 # ---------- sidebar ----------
 with st.sidebar:
-    st.header("The competition")
+    st.header("The Kaggle competition")
     st.markdown(
         "**Task:** find and outline surface defects on photos of steel sheets, pixel by pixel "
         "(semantic segmentation).\n\n"
