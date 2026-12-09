@@ -1,4 +1,4 @@
-# Deploying the model (bonus +5 marks)
+# Deploying the model
 
 **Where:** Streamlit Community Cloud (free), running `app.py` straight from the public GitHub repo
 `YOUR_GITHUB_USERNAME/steel-defect-segmentation`. The repo holds the app, the 6 example images and the trained weights.
