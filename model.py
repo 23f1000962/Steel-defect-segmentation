@@ -16,8 +16,8 @@ HEIGHT, WIDTH = 128, 800
 THRESHOLDS = [0.6, 0.6, 0.3, 0.4]
 MIN_AREAS = [100, 300, 100, 300]
 
-# One colour per class (RGB) for the overlay
-COLORS = [(230, 57, 70), (255, 183, 3), (33, 158, 188), (106, 76, 147)]
+# One colour per class (RGB) for the overlay: coral, amber, mint, violet (bright enough for a dark page)
+COLORS = [(255, 92, 108), (255, 196, 61), (45, 212, 163), (167, 139, 250)]
 
 # The trained weights, saved at the end of train_simple_v10 on Kaggle
 WEIGHTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "weights", "model_efficientnet-b3_v10.pth")
@@ -106,12 +106,31 @@ def segment(model, image):
     return gray, probs, masks, results, seconds
 
 
-def overlay(gray, masks, alpha=0.45):
-    # Colour each class on top of the grayscale image
+def edges(mask):
+    # The border pixels of a mask: inside the mask, but next to a pixel outside it
+    inner = mask.copy()
+    inner[1:, :] &= mask[:-1, :]
+    inner[:-1, :] &= mask[1:, :]
+    inner[:, 1:] &= mask[:, :-1]
+    inner[:, :-1] &= mask[:, 1:]
+    return mask & ~inner
+
+
+def overlay(gray, masks, alpha=0.35):
+    # Light colour fill plus a solid outline for each class, on top of the grayscale image
     rgb = np.stack([gray * 255] * 3, axis=-1)
     for c in range(len(masks)):
         color = np.array(COLORS[c], dtype=np.float32)
         rgb[masks[c]] = (1 - alpha) * rgb[masks[c]] + alpha * color
+        rgb[edges(masks[c])] = color
+    return Image.fromarray(rgb.astype(np.uint8))
+
+
+def heatmap(gray, prob, color):
+    # Darkened image, with the class colour getting brighter where the model is more sure
+    base = np.stack([gray * 255 * 0.35] * 3, axis=-1)
+    p = prob[..., None]
+    rgb = (1 - p) * base + p * np.array(color, dtype=np.float32)
     return Image.fromarray(rgb.astype(np.uint8))
 
 

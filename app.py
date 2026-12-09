@@ -4,7 +4,6 @@
 import io
 import os
 
-import numpy as np
 import pandas as pd
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
@@ -13,7 +12,56 @@ import model as m
 
 EXAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
 
+# Built-in examples: (name in labels.csv, title on the card)
+EXAMPLES = [
+    ("defect_d", "Defect D"),
+    ("defect_c", "Defect C"),
+    ("defect_c+d", "Defects C + D"),
+    ("defect_a", "Defect A"),
+    ("defect_b", "Defect B"),
+    ("clean", "Clean sheet"),
+]
+
 st.set_page_config(page_title="Steel Defect Segmentation", page_icon="🔍", layout="wide")
+
+# Page styles (colours and fonts come from .streamlit/config.toml)
+st.markdown("""
+<style>
+.hero { padding: 0.4rem 0 1.2rem 0; }
+.eyebrow { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; letter-spacing: 0.14em;
+           color: #3fb6d9; text-transform: uppercase; margin-bottom: 0.4rem; }
+.hero h1 { font-size: 2.6rem; font-weight: 700; line-height: 1.1; margin: 0 0 0.6rem 0; padding: 0; }
+.hero p { color: #9aa8b4; font-size: 1.05rem; max-width: 46rem; margin: 0 0 1rem 0; }
+.chip { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.25rem 0.7rem;
+        margin: 0 0.4rem 0.4rem 0; border: 1px solid #25303a; border-radius: 999px;
+        font-family: 'IBM Plex Mono', monospace; font-size: 0.8rem; color: #d9e1e8; background: #161d23; }
+.dot { width: 0.6rem; height: 0.6rem; border-radius: 2px; display: inline-block; }
+.section { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; letter-spacing: 0.14em;
+           text-transform: uppercase; color: #7d8b97; margin: 1.6rem 0 0.6rem 0; }
+.verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;
+           padding: 1.1rem 1.3rem; border: 1px solid #25303a; border-radius: 0.6rem; background: #161d23;
+           border-left: 4px solid var(--accent); margin-bottom: 1rem; }
+.verdict .big { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.4rem; }
+.verdict .stats { font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem; color: #9aa8b4; text-align: right; }
+.card { border: 1px solid #25303a; border-top: 3px solid var(--c); border-radius: 0.6rem;
+        background: #161d23; padding: 0.9rem 1rem 1rem 1rem; height: 100%; }
+.card .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; }
+.card .name { font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+.pill { font-family: 'IBM Plex Mono', monospace; font-size: 0.68rem; letter-spacing: 0.1em; padding: 0.15rem 0.5rem;
+        border-radius: 999px; }
+.pill.on { background: var(--c); color: #0e1317; font-weight: 600; }
+.pill.off { border: 1px solid #25303a; color: #7d8b97; }
+.card .num { font-size: 1.9rem; font-weight: 600; line-height: 1; }
+.card .unit { font-size: 0.85rem; color: #9aa8b4; margin-left: 0.25rem; }
+.card .sub { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; color: #7d8b97; margin: 0.3rem 0 0.9rem 0; }
+.bar { position: relative; height: 0.45rem; border-radius: 999px; background: #25303a; }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--c); }
+.bar .tick { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; background: #d9e1e8; }
+section[data-testid="stSidebar"] code { color: #9fd3e6; }
+.barlabel { display: flex; justify-content: space-between; font-family: 'IBM Plex Mono', monospace;
+            font-size: 0.72rem; color: #7d8b97; margin-top: 0.4rem; }
+</style>
+""", unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="Loading the model (first start only)...")
@@ -23,12 +71,12 @@ def get_model():
 
 @st.cache_data
 def get_examples():
+    # name -> (image id, the 4 true RLE masks)
     labels = pd.read_csv(os.path.join(EXAMPLES_DIR, "labels.csv"), keep_default_na=False)
     examples = {}
-    for name in ["defect_d", "defect_c", "defect_c+d", "defect_a", "defect_b", "clean"]:
+    for name, title in EXAMPLES:
         rows = labels[labels["example"] == name]
-        image_id = rows["image_id"].iloc[0]
-        examples[f"{name}  ({image_id})"] = (image_id, list(rows["mask_rle"]))
+        examples[name] = (rows["image_id"].iloc[0], list(rows["mask_rle"]))
     return examples
 
 
@@ -38,13 +86,39 @@ def png_bytes(image):
     return buffer.getvalue()
 
 
-def legend():
-    parts = []
-    for c, name in enumerate(m.CLASSES):
-        r, g, b = m.COLORS[c]
-        parts.append(f"<span style='display:inline-block;width:12px;height:12px;border-radius:2px;"
-                     f"background:rgb({r},{g},{b});margin:0 6px 0 14px;vertical-align:middle'></span>{name}")
-    st.markdown("".join(parts), unsafe_allow_html=True)
+def css_color(c):
+    r, g, b = m.COLORS[c]
+    return f"rgb({r},{g},{b})"
+
+
+def chip(c):
+    return f"<span class='chip'><span class='dot' style='background:{css_color(c)}'></span>{m.CLASSES[c]}</span>"
+
+
+def section(title):
+    st.markdown(f"<div class='section'>{title}</div>", unsafe_allow_html=True)
+
+
+def class_card(c, row):
+    # One card per defect type: detected or not, area, and peak confidence against the threshold
+    if row["present"]:
+        pill = "<span class='pill on'>DETECTED</span>"
+    else:
+        pill = "<span class='pill off'>CLEAR</span>"
+    confidence = row["max_probability"] * 100
+    threshold = row["threshold"] * 100
+    return f"""
+    <div class='card' style='--c:{css_color(c)}'>
+      <div class='head'><span class='name'>{row['defect_type']}</span>{pill}</div>
+      <div><span class='num'>{row['area_percent']:.2f}</span><span class='unit'>% of sheet</span></div>
+      <div class='sub'>{row['area_pixels']:,} px marked</div>
+      <div class='bar'>
+        <div class='fill' style='width:{confidence:.0f}%'></div>
+        <div class='tick' style='left:{threshold:.0f}%'></div>
+      </div>
+      <div class='barlabel'><span>peak confidence {row['max_probability']:.2f}</span>
+        <span>threshold {row['threshold']}</span></div>
+    </div>"""
 
 
 # ---------- sidebar ----------
@@ -100,10 +174,17 @@ with st.sidebar:
                      hide_index=True, width="stretch")
     st.caption("Runs on CPU. One image takes about 1–3 seconds.")
 
-# ---------- main ----------
-st.title("Steel Surface Defect Segmentation")
-st.write("Pick an example or upload a photo of a steel sheet. The model marks the pixels of each of the "
-         "4 defect types. Images that are not 128 × 800 are resized to that size first.")
+# ---------- header ----------
+st.markdown(
+    "<div class='hero'>"
+    "<div class='eyebrow'>Surface inspection · U-Net / EfficientNet-B3</div>"
+    "<h1>Steel Defect Segmentation</h1>"
+    "<p>Pick a steel sheet below or upload your own photo. The model outlines every pixel of the "
+    "4 defect types it was trained to find.</p>"
+    + "".join(chip(c) for c in range(4)) +
+    "</div>",
+    unsafe_allow_html=True,
+)
 
 try:
     model = get_model()
@@ -111,17 +192,15 @@ except Exception as error:
     st.error(f"The model could not be loaded: {error}")
     st.stop()
 
-source = st.radio("Image source", ["Example image", "Upload my own"], horizontal=True)
+# ---------- choose an image ----------
+source = st.segmented_control("Image source", ["Example sheets", "Upload your own"], default="Example sheets",
+                              label_visibility="collapsed")
 
 image = None
 true_rles = None
-if source == "Example image":
-    examples = get_examples()
-    choice = st.selectbox("Example (from the competition training data, with true masks)", list(examples))
-    image_id, true_rles = examples[choice]
-    image = Image.open(os.path.join(EXAMPLES_DIR, image_id + ".jpg"))
-else:
-    upload = st.file_uploader("Image file (JPG or PNG)", type=["jpg", "jpeg", "png", "bmp"])
+if source == "Upload your own":
+    upload = st.file_uploader("Image file (JPG or PNG, any size; resized to 128 × 800)",
+                              type=["jpg", "jpeg", "png", "bmp"])
     if upload is not None:
         try:
             image = Image.open(upload)
@@ -129,45 +208,102 @@ else:
         except (UnidentifiedImageError, OSError):
             st.error("That file is not an image I can read. Please upload a JPG or PNG.")
             st.stop()
+    if image is None:
+        st.info("Upload an image to start.")
+        st.stop()
+else:
+    # Gallery of the 6 built-in sheets; the chosen one is remembered between clicks
+    examples = get_examples()
+    if "example" not in st.session_state:
+        st.session_state["example"] = EXAMPLES[0][0]
 
-if image is None:
-    st.info("Upload an image to start.")
-    st.stop()
+    cells = []
+    for row in [EXAMPLES[:3], EXAMPLES[3:]]:          # two rows of three (one column on a phone)
+        cells += zip(st.columns(3), row)
+    for column, (name, title) in cells:
+        image_id, rles = examples[name]
+        with column.container(border=True):
+            st.image(os.path.join(EXAMPLES_DIR, image_id + ".jpg"), width="stretch")
+            chosen = st.session_state["example"] == name
+            if st.button(("● " if chosen else "") + title, key=f"pick_{name}", width="stretch",
+                         type="primary" if chosen else "secondary"):
+                st.session_state["example"] = name
+                st.rerun()
 
-with st.spinner("Finding defects..."):
+    image_id, true_rles = examples[st.session_state["example"]]
+    image = Image.open(os.path.join(EXAMPLES_DIR, image_id + ".jpg"))
+
+# ---------- run the model ----------
+with st.spinner("Inspecting the sheet..."):
     gray, probs, masks, results, seconds = m.segment(model, image)
 
 result_image = m.overlay(gray, masks)
+found = [c for c in range(4) if results[c]["present"]]
 
-found = [row["defect_type"] for row in results if row["present"]]
+section("Result")
 if found:
-    st.success(f"Defects found: **{', '.join(found)}**  ·  {seconds} s")
+    word = "type" if len(found) == 1 else "types"
+    headline = f"{len(found)} defect {word} detected"
+    accent = css_color(found[0])
+    chips = "".join(chip(c) for c in found)
 else:
-    st.success(f"No defects found  ·  {seconds} s")
+    headline = "Surface looks clean"
+    accent = "#3fb6d9"
+    chips = "<span class='chip'>no defect above its threshold</span>"
+st.markdown(
+    f"<div class='verdict' style='--accent:{accent}'>"
+    f"<div><div class='big'>{headline}</div>{chips}</div>"
+    f"<div class='stats'>{seconds} s on CPU<br>input {image.size[0]} × {image.size[1]} → 800 × 128<br>"
+    f"3-view test-time augmentation</div></div>",
+    unsafe_allow_html=True,
+)
 
-legend()
-st.caption("Each class has its own yes/no output, so one defect can be marked as more than one class "
-           "(mixed colours). defect_a and defect_b are the hardest classes for this model.")
-st.image(Image.fromarray((gray * 255).astype(np.uint8)), caption="Input (grayscale, 128 × 800)",
-         width="stretch")
-st.image(result_image, caption="Prediction", width="stretch")
+# ---------- images ----------
+tab_names = ["Prediction"]
+if true_rles is not None:
+    tab_names.append("Prediction vs truth")
+tab_names += ["Confidence heatmaps", "Original"]
+tabs = dict(zip(tab_names, st.tabs(tab_names)))
+
+with tabs["Prediction"]:
+    st.image(result_image, width="stretch")
+    st.caption("Filled area = predicted defect, solid line = its outline. Each class has its own yes/no "
+               "output, so one spot can be marked as more than one class.")
 
 if true_rles is not None:
-    true_masks = [m.rle_to_mask(rle) for rle in true_rles]
-    st.image(m.overlay(gray, true_masks), caption="True mask (from train.csv)", width="stretch")
+    with tabs["Prediction vs truth"]:
+        st.image(result_image, caption="Model prediction", width="stretch")
+        true_masks = [m.rle_to_mask(rle) for rle in true_rles]
+        st.image(m.overlay(gray, true_masks), caption="True mask (from train.csv)", width="stretch")
 
-table = pd.DataFrame(results).drop(columns=["rle"])
-st.subheader("Per-class result")
-st.dataframe(table, hide_index=True, width="stretch")
+with tabs["Confidence heatmaps"]:
+    st.caption("How sure the model is at each pixel, before the threshold. Brighter = more confident.")
+    for row_start in [0, 2]:
+        left, right = st.columns(2)
+        for column, c in zip([left, right], [row_start, row_start + 1]):
+            column.image(m.heatmap(gray, probs[c], m.COLORS[c]),
+                         caption=f"{m.CLASSES[c]} · peak {probs[c].max():.2f}", width="stretch")
 
-with st.expander("Probability maps (before threshold)"):
-    for c, name in enumerate(m.CLASSES):
-        heat = Image.fromarray((probs[c] * 255).astype(np.uint8))
-        st.image(heat, caption=f"{name}: white = high probability", width="stretch")
+with tabs["Original"]:
+    st.image(Image.fromarray((gray * 255).astype("uint8")), caption="Model input (grayscale, 128 × 800)",
+             width="stretch")
 
-st.subheader("Download")
+# ---------- per-class cards ----------
+section("Per defect type")
+card_columns = st.columns(4)
+for c in range(4):
+    card_columns[c].markdown(class_card(c, results[c]), unsafe_allow_html=True)
+st.caption("White tick = the class threshold. A class is marked only if confidence passes it "
+           "and the marked area is at least its minimum size.")
+
+# ---------- downloads ----------
+section("Download")
 rle_csv = pd.DataFrame({"defect_type": m.CLASSES, "mask_rle": [row["rle"] for row in results]}).to_csv(index=False)
 col1, col2, col3 = st.columns(3)
-col1.download_button("Overlay (PNG)", png_bytes(result_image), "overlay.png", "image/png")
-col2.download_button("Label mask (PNG, 0-4)", png_bytes(m.label_mask(masks)), "mask.png", "image/png")
-col3.download_button("Masks as RLE (CSV)", rle_csv, "masks_rle.csv", "text/csv")
+col1.download_button("Overlay (PNG)", png_bytes(result_image), "overlay.png", "image/png", width="stretch")
+col2.download_button("Label mask (PNG, 0-4)", png_bytes(m.label_mask(masks)), "mask.png", "image/png",
+                     width="stretch")
+col3.download_button("Masks as RLE (CSV)", rle_csv, "masks_rle.csv", "text/csv", width="stretch")
+
+with st.expander("Raw numbers"):
+    st.dataframe(pd.DataFrame(results).drop(columns=["rle"]), hide_index=True, width="stretch")
