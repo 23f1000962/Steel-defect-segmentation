@@ -24,44 +24,64 @@ EXAMPLES = [
 
 st.set_page_config(page_title="Steel Defect Segmentation", page_icon="🔍", layout="wide")
 
-# Page styles (colours and fonts come from .streamlit/config.toml)
+# Page styles. Page colours and fonts come from .streamlit/config.toml (a light and a dark theme).
+# These boxes use see-through greys and the text colour of the page, so they fit both themes.
 st.markdown("""
 <style>
 .hero { padding: 0.4rem 0 1.2rem 0; }
 .eyebrow { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; letter-spacing: 0.14em;
-           color: #3fb6d9; text-transform: uppercase; margin-bottom: 0.4rem; }
+           opacity: 0.65; text-transform: uppercase; margin-bottom: 0.4rem; }
 .hero h1 { font-size: 2.6rem; font-weight: 700; line-height: 1.1; margin: 0 0 0.6rem 0; padding: 0; }
-.hero p { color: #9aa8b4; font-size: 1.05rem; max-width: 46rem; margin: 0 0 1rem 0; }
+.hero p { opacity: 0.75; font-size: 1.05rem; max-width: 46rem; margin: 0 0 1rem 0; }
 .chip { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.25rem 0.7rem;
-        margin: 0 0.4rem 0.4rem 0; border: 1px solid #25303a; border-radius: 999px;
-        font-family: 'IBM Plex Mono', monospace; font-size: 0.8rem; color: #d9e1e8; background: #161d23; }
+        margin: 0 0.4rem 0.4rem 0; border: 1px solid rgba(128,140,150,0.35); border-radius: 999px;
+        font-family: 'IBM Plex Mono', monospace; font-size: 0.8rem; background: rgba(128,140,150,0.08); }
 .dot { width: 0.6rem; height: 0.6rem; border-radius: 2px; display: inline-block; }
 .section { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; letter-spacing: 0.14em;
-           text-transform: uppercase; color: #7d8b97; margin: 1.6rem 0 0.6rem 0; }
+           text-transform: uppercase; opacity: 0.6; margin: 1.6rem 0 0.6rem 0; }
 .verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;
-           padding: 1.1rem 1.3rem; border: 1px solid #25303a; border-radius: 0.6rem; background: #161d23;
-           border-left: 4px solid var(--accent); margin-bottom: 1rem; }
+           padding: 1.1rem 1.3rem; border: 1px solid rgba(128,140,150,0.3); border-radius: 0.6rem;
+           background: rgba(128,140,150,0.08); border-left: 4px solid var(--accent); margin-bottom: 1rem; }
 .verdict .big { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.4rem; }
-.verdict .stats { font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem; color: #9aa8b4; text-align: right; }
-.card { border: 1px solid #25303a; border-top: 3px solid var(--c); border-radius: 0.6rem;
-        background: #161d23; padding: 0.9rem 1rem 1rem 1rem; height: 100%; }
-.card .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; }
+.verdict .stats { font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem; opacity: 0.7; text-align: right; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.8rem; }
+.card { border: 1px solid rgba(128,140,150,0.3); border-top: 3px solid var(--c); border-radius: 0.6rem;
+        background: rgba(128,140,150,0.08); padding: 0.9rem 1rem 1rem 1rem; height: 100%; }
+.card .head { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: space-between; align-items: center;
+              margin-bottom: 0.7rem; }
 .card .name { font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
 .pill { font-family: 'IBM Plex Mono', monospace; font-size: 0.68rem; letter-spacing: 0.1em; padding: 0.15rem 0.5rem;
         border-radius: 999px; }
 .pill.on { background: var(--c); color: #0e1317; font-weight: 600; }
-.pill.off { border: 1px solid #25303a; color: #7d8b97; }
+.pill.off { border: 1px solid rgba(128,140,150,0.45); opacity: 0.7; }
 .card .num { font-size: 1.9rem; font-weight: 600; line-height: 1; }
-.card .unit { font-size: 0.85rem; color: #9aa8b4; margin-left: 0.25rem; }
-.card .sub { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; color: #7d8b97; margin: 0.3rem 0 0.9rem 0; }
-.bar { position: relative; height: 0.45rem; border-radius: 999px; background: #25303a; }
+.card .unit { font-size: 0.85rem; opacity: 0.7; margin-left: 0.25rem; }
+.card .sub { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; opacity: 0.6; margin: 0.3rem 0 0.9rem 0; }
+.bar { position: relative; height: 0.45rem; border-radius: 999px; background: rgba(128,140,150,0.25); }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--c); }
-.bar .tick { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; background: #d9e1e8; }
-section[data-testid="stSidebar"] code { color: #9fd3e6; }
+.bar .tick { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; background: currentColor; }
 .barlabel { display: flex; justify-content: space-between; font-family: 'IBM Plex Mono', monospace;
-            font-size: 0.72rem; color: #7d8b97; margin-top: 0.4rem; }
+            font-size: 0.72rem; opacity: 0.6; margin-top: 0.4rem; }
 </style>
 """, unsafe_allow_html=True)
+
+# Light mode by default. Streamlit normally follows the visitor's device setting ("System").
+# On a visitor's first visit only, switch that to "Light"; later choices in the ⋮ menu are kept.
+st.html("""
+<script>
+if (!localStorage.getItem("steel-app-light-default")) {
+    localStorage.setItem("steel-app-light-default", "done");
+    for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("stActiveTheme-") && localStorage.getItem(key) === '"System"') {
+            localStorage.setItem(key, '"Light"');
+            if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
+                window.location.reload();      // the page was drawn dark; redraw it light
+            }
+        }
+    }
+}
+</script>
+""", unsafe_allow_javascript=True)
 
 
 @st.cache_resource(show_spinner="Loading the model (first start only)...")
@@ -107,18 +127,21 @@ def class_card(c, row):
         pill = "<span class='pill off'>CLEAR</span>"
     confidence = row["max_probability"] * 100
     threshold = row["threshold"] * 100
-    return f"""
-    <div class='card' style='--c:{css_color(c)}'>
-      <div class='head'><span class='name'>{row['defect_type']}</span>{pill}</div>
-      <div><span class='num'>{row['area_percent']:.2f}</span><span class='unit'>% of sheet</span></div>
-      <div class='sub'>{row['area_pixels']:,} px marked</div>
-      <div class='bar'>
-        <div class='fill' style='width:{confidence:.0f}%'></div>
-        <div class='tick' style='left:{threshold:.0f}%'></div>
-      </div>
-      <div class='barlabel'><span>peak confidence {row['max_probability']:.2f}</span>
-        <span>threshold {row['threshold']}</span></div>
-    </div>"""
+    # Joined without line breaks or indents, so Markdown does not treat it as a code block
+    parts = [
+        f"<div class='card' style='--c:{css_color(c)}'>",
+        f"<div class='head'><span class='name'>{row['defect_type']}</span>{pill}</div>",
+        f"<div><span class='num'>{row['area_percent']:.2f}</span><span class='unit'>% of sheet</span></div>",
+        f"<div class='sub'>{row['area_pixels']:,} px marked</div>",
+        "<div class='bar'>",
+        f"<div class='fill' style='width:{confidence:.0f}%'></div>",
+        f"<div class='tick' style='left:{threshold:.0f}%'></div>",
+        "</div>",
+        f"<div class='barlabel'><span>peak {row['max_probability']:.2f}</span>",
+        f"<span>threshold {row['threshold']}</span></div>",
+        "</div>",
+    ]
+    return "".join(parts)
 
 
 # ---------- sidebar ----------
@@ -248,7 +271,7 @@ if found:
     chips = "".join(chip(c) for c in found)
 else:
     headline = "Surface looks clean"
-    accent = "#3fb6d9"
+    accent = "rgba(128,140,150,0.6)"
     chips = "<span class='chip'>no defect above its threshold</span>"
 st.markdown(
     f"<div class='verdict' style='--accent:{accent}'>"
@@ -290,10 +313,10 @@ with tabs["Original"]:
 
 # ---------- per-class cards ----------
 section("Per defect type")
-card_columns = st.columns(4)
-for c in range(4):
-    card_columns[c].markdown(class_card(c, results[c]), unsafe_allow_html=True)
-st.caption("White tick = the class threshold. A class is marked only if confidence passes it "
+# One grid of 4 cards: 4 across on a wide screen, 2 x 2 or 1 column when there is less room
+cards = "".join(class_card(c, results[c]) for c in range(4))
+st.markdown(f"<div class='cards'>{cards}</div>", unsafe_allow_html=True)
+st.caption("Tick on the bar = the class threshold. A class is marked only if confidence passes it "
            "and the marked area is at least its minimum size.")
 
 # ---------- downloads ----------
