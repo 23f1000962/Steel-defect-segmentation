@@ -5,7 +5,7 @@ headless = true
 [browser]
 gatherUsageStats = false
 
-# Shared by both modes
+# Shared by both modes. Accent (primaryColor) is graphite / light slate, so only the 4 defect colours stand out
 [theme]
 base = "light"
 baseRadius = "0.6rem"
@@ -14,7 +14,7 @@ codeFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono
 
 # Light mode (default): clean paper-white page
 [theme.light]
-primaryColor = "#1f8fb3"
+primaryColor = "#26323c"
 backgroundColor = "#f7f9fb"
 secondaryBackgroundColor = "#eaeff3"
 textColor = "#16202a"
@@ -25,7 +25,7 @@ backgroundColor = "#eef2f5"
 
 # Dark mode: inspection-console look, steel photos stand out
 [theme.dark]
-primaryColor = "#3fb6d9"
+primaryColor = "#aab8c4"
 backgroundColor = "#0e1317"
 secondaryBackgroundColor = "#161d23"
 textColor = "#d9e1e8"

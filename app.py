@@ -60,6 +60,8 @@ st.markdown("""
 .bar { position: relative; height: 0.45rem; border-radius: 999px; background: rgba(128,140,150,0.25); }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--c); }
 .bar .tick { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; background: currentColor; }
+/* Selected-sheet button: white text on graphite (light mode), dark text on light slate (dark mode) */
+[data-testid="stBaseButton-primary"] { color: light-dark(#ffffff, #0e1317) !important; }
 .barlabel { display: flex; justify-content: space-between; font-family: 'IBM Plex Mono', monospace;
             font-size: 0.72rem; opacity: 0.6; margin-top: 0.4rem; }
 </style>
