@@ -1,12 +1,13 @@
 # Streamlit app: upload a steel-surface photo, see the 4 defect masks.
 # Run locally:  streamlit run app.py
 
+import html
 import io
 import os
 
 import pandas as pd
 import streamlit as st
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 import model as m
 
@@ -44,6 +45,8 @@ st.markdown("""
            background: rgba(128,140,150,0.08); border-left: 4px solid var(--accent); margin-bottom: 1rem; }
 .verdict .big { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.4rem; }
 .verdict .stats { font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem; opacity: 0.7; text-align: right; }
+.meta { font-family: 'IBM Plex Mono', monospace; font-size: 0.8rem; margin: 0.1rem 0 0.5rem 0;
+        overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.8rem; }
 .card { border: 1px solid rgba(128,140,150,0.3); border-top: 3px solid var(--c); border-radius: 0.6rem;
         background: rgba(128,140,150,0.08); padding: 0.9rem 1rem 1rem 1rem; height: 100%; }
@@ -100,6 +103,14 @@ def get_examples():
         rows = labels[labels["example"] == name]
         examples[name] = (rows["image_id"].iloc[0], list(rows["mask_rle"]))
     return examples
+
+
+@st.cache_data(max_entries=30, show_spinner=False)
+def inspect(data):
+    # Run the model on one image file (given as bytes). Cached, so switching between images is instant.
+    image = Image.open(io.BytesIO(data))
+    gray, probs, masks, results, seconds = m.segment(get_model(), image)
+    return image.size, gray, probs, masks, results, seconds
 
 
 def png_bytes(image):
@@ -204,8 +215,8 @@ st.markdown(
     "<div class='hero'>"
     "<div class='eyebrow'>Surface inspection · U-Net / EfficientNet-B3</div>"
     "<h1>Steel Defect Segmentation</h1>"
-    "<p>Pick a steel sheet below or upload your own photo. The model outlines every pixel of the "
-    "4 defect types it was trained to find.</p>"
+    "<p>Pick a steel sheet below or upload up to 5 of your own photos. The model outlines every pixel of "
+    "the 4 defect types it was trained to find.</p>"
     + "".join(chip(c) for c in range(4)) +
     "</div>",
     unsafe_allow_html=True,
@@ -221,20 +232,27 @@ except Exception as error:
 source = st.segmented_control("Image source", ["Example sheets", "Upload your own"], default="Example sheets",
                               label_visibility="collapsed")
 
-image = None
-true_rles = None
+MAX_FILES = 5
+items = []      # one entry per image: (file name, file bytes, true RLE masks or None)
+
 if source == "Upload your own":
-    upload = st.file_uploader("Image file (JPG or PNG, any size; resized to 128 × 800)",
-                              type=["jpg", "jpeg", "png", "bmp"])
-    if upload is not None:
+    uploads = st.file_uploader("Up to 5 images, 10 MB each (JPG or PNG, any size; each is resized to 128 × 800)",
+                               type=["jpg", "jpeg", "png", "bmp"], accept_multiple_files=True,
+                               max_upload_size=10)
+    for upload in uploads:
+        data = upload.getvalue()
         try:
-            image = Image.open(upload)
-            image.load()
-        except (UnidentifiedImageError, OSError):
-            st.error("That file is not an image I can read. Please upload a JPG or PNG.")
-            st.stop()
-    if image is None:
-        st.info("Upload an image to start.")
+            Image.open(io.BytesIO(data)).verify()       # quick check that it really is an image
+        except Exception:
+            st.error(f"{upload.name} is not an image I can read, so it was skipped. Use JPG or PNG.")
+            continue
+        items.append((upload.name, data, None))
+    if len(items) > MAX_FILES:
+        st.warning(f"You added {len(items)} images. Only the first {MAX_FILES} are inspected; "
+                   "remove some to choose different ones.")
+        items = items[:MAX_FILES]
+    if not items:
+        st.info("Add up to 5 images to start.")
         st.stop()
 else:
     # Gallery of the 6 built-in sheets; the chosen one is remembered between clicks
@@ -256,16 +274,57 @@ else:
                 st.rerun()
 
     image_id, true_rles = examples[st.session_state["example"]]
-    image = Image.open(os.path.join(EXAMPLES_DIR, image_id + ".jpg"))
+    with open(os.path.join(EXAMPLES_DIR, image_id + ".jpg"), "rb") as f:
+        items.append((image_id + ".jpg", f.read(), true_rles))
 
-# ---------- run the model ----------
-with st.spinner("Inspecting the sheet..."):
-    gray, probs, masks, results, seconds = m.segment(model, image)
+# ---------- run the model on every image ----------
+runs = []       # (file name, true RLE masks or None, model output)
+with st.spinner(f"Inspecting {len(items)} sheet{'s' if len(items) > 1 else ''}..."):
+    for name, data, true_rles in items:
+        try:
+            runs.append((name, true_rles, inspect(data)))
+        except Exception:
+            st.error(f"{name} could not be read, so it was skipped.")
+if not runs:
+    st.stop()
 
+# ---------- batch overview (only when several images were uploaded) ----------
+chosen = 0
+if len(runs) > 1:
+    section(f"Batch · {len(runs)} images")
+    cells = []
+    for start in range(0, len(runs), 3):              # rows of three
+        cells += zip(st.columns(3), range(start, min(start + 3, len(runs))))
+    for column, i in cells:
+        name, _, (size, gray, probs, masks, results, seconds) = runs[i]
+        found = [c for c in range(4) if results[c]["present"]]
+        with column.container(border=True):
+            st.image(m.overlay(gray, masks), width="stretch")
+            chips = "".join(chip(c) for c in found) or "<span class='chip'>clean</span>"
+            st.markdown(f"<div class='meta'><b>Image {i + 1}</b> · {html.escape(name)}</div>{chips}",
+                        unsafe_allow_html=True)
+
+    # One CSV with every image and class
+    rows = []
+    for name, _, (size, gray, probs, masks, results, seconds) in runs:
+        for row in results:
+            rows.append({"image": name, "defect_type": row["defect_type"], "present": row["present"],
+                         "area_pixels": row["area_pixels"], "max_probability": row["max_probability"],
+                         "mask_rle": row["rle"]})
+    st.download_button("Download results for all images (CSV)", pd.DataFrame(rows).to_csv(index=False),
+                       "batch_results.csv", "text/csv")
+
+    picked = st.segmented_control("Show details for", [f"Image {i + 1}" for i in range(len(runs))],
+                                  default="Image 1", key=f"detail_{len(runs)}")
+    if picked:
+        chosen = int(picked.split()[1]) - 1
+
+name, true_rles, (size, gray, probs, masks, results, seconds) = runs[chosen]
+stem = os.path.splitext(name)[0]
 result_image = m.overlay(gray, masks)
 found = [c for c in range(4) if results[c]["present"]]
 
-section("Result")
+section("Result" if len(runs) == 1 else f"Result · Image {chosen + 1} · {html.escape(name)}")
 if found:
     word = "type" if len(found) == 1 else "types"
     headline = f"{len(found)} defect {word} detected"
@@ -278,7 +337,7 @@ else:
 st.markdown(
     f"<div class='verdict' style='--accent:{accent}'>"
     f"<div><div class='big'>{headline}</div>{chips}</div>"
-    f"<div class='stats'>{seconds} s on CPU<br>input {image.size[0]} × {image.size[1]} → 800 × 128<br>"
+    f"<div class='stats'>{seconds} s on CPU<br>input {size[0]} × {size[1]} → 800 × 128<br>"
     f"3-view test-time augmentation</div></div>",
     unsafe_allow_html=True,
 )
@@ -325,10 +384,11 @@ st.caption("Tick on the bar = the class threshold. A class is marked only if con
 section("Download")
 rle_csv = pd.DataFrame({"defect_type": m.CLASSES, "mask_rle": [row["rle"] for row in results]}).to_csv(index=False)
 col1, col2, col3 = st.columns(3)
-col1.download_button("Overlay (PNG)", png_bytes(result_image), "overlay.png", "image/png", width="stretch")
-col2.download_button("Label mask (PNG, 0-4)", png_bytes(m.label_mask(masks)), "mask.png", "image/png",
+col1.download_button("Overlay (PNG)", png_bytes(result_image), f"{stem}_overlay.png", "image/png",
                      width="stretch")
-col3.download_button("Masks as RLE (CSV)", rle_csv, "masks_rle.csv", "text/csv", width="stretch")
+col2.download_button("Label mask (PNG, 0-4)", png_bytes(m.label_mask(masks)), f"{stem}_mask.png", "image/png",
+                     width="stretch")
+col3.download_button("Masks as RLE (CSV)", rle_csv, f"{stem}_masks_rle.csv", "text/csv", width="stretch")
 
 with st.expander("Raw numbers"):
     st.dataframe(pd.DataFrame(results).drop(columns=["rle"]), hide_index=True, width="stretch")

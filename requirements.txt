@@ -4,4 +4,4 @@ segmentation-models-pytorch==0.5.0
 numpy
 pandas
 pillow
-streamlit>=1.50
+streamlit>=1.68
