@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
+import decorations as deco
 import model as m
 
 EXAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
@@ -29,7 +30,8 @@ st.set_page_config(page_title="Steel Defect Segmentation", page_icon="🔍", lay
 # These boxes use see-through greys and the text colour of the page, so they fit both themes.
 st.markdown("""
 <style>
-.hero { padding: 0.4rem 0 1.2rem 0; }
+.hero { padding: 1.4rem 8rem 1.6rem 1.6rem; margin-bottom: 1.2rem; }
+@media (max-width: 640px) { .hero { padding: 1.2rem 1.1rem 1.3rem 1.1rem; } }
 .eyebrow { font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; letter-spacing: 0.14em;
            opacity: 0.65; text-transform: uppercase; margin-bottom: 0.4rem; }
 .hero h1 { font-size: 2.6rem; font-weight: 700; line-height: 1.1; margin: 0 0 0.6rem 0; padding: 0; }
@@ -48,7 +50,7 @@ st.markdown("""
 .meta { font-family: 'IBM Plex Mono', monospace; font-size: 0.8rem; margin: 0.1rem 0 0.5rem 0;
         overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.8rem; }
-.card { border: 1px solid rgba(128,140,150,0.3); border-top: 3px solid var(--c); border-radius: 0.6rem;
+.card { position: relative; border: 1px solid rgba(128,140,150,0.3); border-top: 3px solid var(--c); border-radius: 0.6rem;
         background: rgba(128,140,150,0.08); padding: 0.9rem 1rem 1rem 1rem; height: 100%; }
 .card .head { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: space-between; align-items: center;
               margin-bottom: 0.7rem; }
@@ -129,7 +131,8 @@ def chip(c):
 
 
 def section(title):
-    st.markdown(f"<div class='section'>{title}</div>", unsafe_allow_html=True)
+    # Section label with a little flower in front of it
+    st.markdown(f"<div class='section'>{deco.flower(deco.PETALS[3], 14)} {title}</div>", unsafe_allow_html=True)
 
 
 def class_card(c, row):
@@ -143,7 +146,8 @@ def class_card(c, row):
     # Joined without line breaks or indents, so Markdown does not treat it as a code block
     parts = [
         f"<div class='card' style='--c:{css_color(c)}'>",
-        f"<div class='head'><span class='name'>{row['defect_type']}</span>{pill}</div>",
+        f"<div class='head'><span class='name'>{row['defect_type']}</span>"
+        f"<span>{deco.flower(css_color(c), 16, slow=(c % 2 == 1))} {pill}</span></div>",
         f"<div><span class='num'>{row['area_percent']:.2f}</span><span class='unit'>% of sheet</span></div>",
         f"<div class='sub'>{row['area_pixels']:,} px marked</div>",
         "<div class='bar'>",
@@ -211,13 +215,18 @@ with st.sidebar:
     st.caption("Runs on CPU. One image takes about 1–3 seconds.")
 
 # ---------- header ----------
+st.markdown(f"<style>{deco.CSS}</style>", unsafe_allow_html=True)
+
+# Header drawn like a blueprint, with a little bouquet on the right
 st.markdown(
-    "<div class='hero'>"
+    "<div class='hero blueprint'>"
+    + deco.bouquet() +
     "<div class='eyebrow'>Surface inspection · U-Net / EfficientNet-B3</div>"
     "<h1>Steel Defect Segmentation</h1>"
     "<p>Pick a steel sheet below or upload up to 5 of your own photos. The model outlines every pixel of "
     "the 4 defect types it was trained to find.</p>"
-    + "".join(chip(c) for c in range(4)) +
+    + "".join(chip(c) for c in range(4))
+    + deco.dimension("800 × 128 px") +
     "</div>",
     unsafe_allow_html=True,
 )
@@ -333,7 +342,8 @@ if found:
 else:
     headline = "Surface looks clean"
     accent = "rgba(128,140,150,0.6)"
-    chips = "<span class='chip'>no defect above its threshold</span>"
+    chips = ("<span class='chip'>no defect above its threshold</span> "
+             + "".join(deco.flower(color, 18, slow=(i % 2 == 1)) for i, color in enumerate(deco.PETALS)))
 st.markdown(
     f"<div class='verdict' style='--accent:{accent}'>"
     f"<div><div class='big'>{headline}</div>{chips}</div>"
@@ -347,7 +357,8 @@ tab_names = ["Prediction"]
 if true_rles is not None:
     tab_names.append("Prediction vs truth")
 tab_names += ["Confidence heatmaps", "Original"]
-tabs = dict(zip(tab_names, st.tabs(tab_names)))
+with st.container(key="drawing"):                    # blueprint-style frame around the images
+    tabs = dict(zip(tab_names, st.tabs(tab_names)))
 
 with tabs["Prediction"]:
     st.image(result_image, width="stretch")
@@ -392,3 +403,6 @@ col3.download_button("Masks as RLE (CSV)", rle_csv, f"{stem}_masks_rle.csv", "te
 
 with st.expander("Raw numbers"):
     st.dataframe(pd.DataFrame(results).drop(columns=["rle"]), hide_index=True, width="stretch")
+
+st.markdown(deco.footer("Steel Defect Segmentation · U-Net with an EfficientNet-B3 encoder · DLGenAI course project"),
+            unsafe_allow_html=True)
